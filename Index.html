@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070707">
+<title>Héritier de la Vérité</title>
+<style>
+:root{--bg:#F5F1E8;--ink:#14110A;--muted:#6B6451;--gold:#8A6A12;--line:#D9D1BC;--panel:#EDE7D8;--btn:#14110A;--btnt:#F5F1E8;padding-top:env(safe-area-inset-top,0px);box-sizing:border-box}
+@media (prefers-color-scheme:dark){:root{--bg:#070707;--ink:#F3EEE0;--muted:#A39B86;--gold:#D4AF37;--line:#2A2417;--panel:#100E09;--btn:#D4AF37;--btnt:#070707}}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
+.wrap{max-width:560px;margin:0 auto;padding:0 20px}
+header{display:flex;align-items:center;gap:12px;padding:18px 0 8px}
+header svg{width:38px;height:38px}
+.brand,h2,.q{font-family:"Cormorant Garamond",Georgia,serif}
+.brand{font-size:22px;font-weight:600}
+h2{font-size:26px;margin:24px 0 8px}
+.q{font-size:clamp(30px,8.5vw,42px);line-height:1.12;font-weight:600;margin:28px 0 10px}
+.muted{color:var(--muted);font-size:14px}
+.row{display:block;padding:14px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+.row b{display:block;font-family:"Cormorant Garamond",Georgia,serif;font-size:20px}
+input,select,textarea{width:100%;font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;margin:6px 0}
+textarea{min-height:90px}
+button{font:inherit;cursor:pointer;background:var(--btn);color:var(--btnt);border:0;border-radius:8px;padding:11px 16px;font-weight:600}
+button.l{background:none;color:var(--muted);padding:6px 10px;font-weight:400}
+.post{padding:16px 0;border-bottom:1px solid var(--line)}
+.post p{white-space:pre-wrap;margin:6px 0}
+.cm{margin:8px 0 0 12px;padding-left:12px;border-left:2px solid var(--gold)}
+.msg{background:var(--panel);border-left:3px solid var(--gold);padding:10px 12px;margin:12px 0;border-radius:4px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);display:flex;padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px))}
+nav a{flex:1;text-align:center;font-size:13px;color:var(--muted);text-decoration:none;padding:8px 0}
+nav a.on{color:var(--gold);font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><svg viewBox="0 0 64 64" aria-label="Logo"><circle cx="32" cy="19" r="9" fill="none" stroke="var(--gold)" stroke-width="2.5"/><path d="M32 3v4M19 8l3 3M45 8l-3 3" stroke="var(--gold)" stroke-width="2.5" stroke-linecap="round"/><path d="M6 58c13-6 21-6 26-1 5-5 13-5 26 1V38c-13-6-21-6-26-1-5-5-13-5-26 1z" fill="var(--gold)"/></svg><div class="brand">Héritier de la Vérité</div></header>
+<main id="app"></main>
+</div>
+<nav><a href="#home" data-v="home">Accueil</a><a href="#articles" data-v="articles">Articles</a><a href="#community" data-v="community">Communauté</a><a href="#account" data-v="account">Compte</a><a href="#admin" data-v="admin" hidden>Admin</a></nav>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ===== CONFIGURATION (ces deux valeurs sont publiques par conception ; la sécurité vient des règles RLS) =====
+const SUPABASE_URL = "https://gkkaiusmddoieyxgbjlk.supabase.co";
+const SUPABASE_KEY = "sb_publishable_iOgtRpL56MxhrEvcjHhaGQ_tEYKR1rQ";
+const WP_API = "https://public-api.wordpress.com/wp/v2/sites/optimistic-student.wordpress.com/posts?per_page=30&_fields=id,date,link,title,excerpt";
+const CATS = {philosophie:"Philosophie",spiritualite:"Spiritualité",bible:"Bible et réflexion",argent:"Psychologie de l’argent",societe:"Société",developpement:"Développement personnel"};
+
+const SB = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const app = document.getElementById("app");
+let user = null;
+
+// Texte sûr : jamais d'HTML venant d'un tiers
+const txt = html => new DOMParser().parseFromString(html || "", "text/html").body.textContent.trim();
+const fdate = d => new Date(d).toLocaleDateString("fr-FR", {day:"numeric", month:"long", year:"numeric"});
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "on") for (const [ev, f] of Object.entries(v)) e.addEventListener(ev, f);
+    else e.setAttribute(k, v);
+  }
+  e.append(...kids.flat().filter(c => c != null));
+  return e;
+}
+const msg = t => h("div", {class: "msg"}, t);
+const show = (...n) => app.replaceChildren(...n);
+
+// ===== ACCUEIL =====
+function home() {
+  show(h("div", {class: "q"}, "La vérité ne s’hérite pas : elle se cherche, puis elle se transmet."),
+    h("p", {class: "muted"}, "Philosophie, spiritualité, Bible, psychologie de l’argent et développement personnel."),
+    h("h2", {}, "Explorer"),
+    h("a", {class: "row", href: "#articles"}, h("b", {}, "Articles"), h("span", {class: "muted"}, "Les textes publiés sur notre site")),
+    h("a", {class: "row", href: "#community"}, h("b", {}, "Communauté"), h("span", {class: "muted"}, "Partagez vos réflexions")),
+    h("a", {class: "row", href: "#account"}, h("b", {}, "Mon compte"), h("span", {class: "muted"}, "Inscription et connexion")));
+}
+
+// ===== ARTICLES (depuis WordPress) =====
+async function articles() {
+  show(h("h2", {}, "Articles"), msg("Chargement…"));
+  try {
+    const r = await fetch(WP_API);
+    if (!r.ok) throw new Error();
+    const list = await r.json();
+    show(h("h2", {}, "Articles"), ...list.map(a => h("a", {class: "row", href: a.link, target: "_blank", rel: "noopener"},
+      h("b", {}, txt(a.title.rendered)), h("span", {class: "muted"}, fdate(a.date)))));
+  } catch { show(h("h2", {}, "Articles"), msg("Impossible de charger les articles. Vérifiez votre connexion.")); }
+}
+
+// ===== COMMUNAUTÉ =====
+async function community() {
+  if (!user) return show(h("h2", {}, "Communauté"), msg("Connectez-vous pour lire et publier des réflexions."), h("button", {on: {click: () => location.hash = "account"}}, "Se connecter"));
+  const cat = h("select", {}, ...Object.entries(CATS).map(([k, v]) => h("option", {value: k}, v)));
+  const body = h("textarea", {placeholder: "Partagez votre réflexion…", maxlength: "5000"});
+  const out = h("div");
+  const publish = h("button", {on: {click: async () => {
+    if (!body.value.trim()) return;
+    const {error} = await SB.from("posts").insert({author_id: user.id, category: cat.value, body: body.value.trim()});
+    if (error) return alert("Publication impossible : " + error.message);
+    body.value = ""; load();
+  }}}, "Publier");
+  show(h("h2", {}, "Communauté"), cat, body, publish, out);
+  async function load() {
+    const {data: posts, error} = await SB.from("posts").select("*").eq("status", "visible").order("created_at", {ascending: false}).limit(30);
+    if (error) return out.replaceChildren(msg("Erreur : " + error.message));
+    const ids = posts.map(p => p.id), aut = [...new Set(posts.map(p => p.author_id))];
+    const [{data: pr}, {data: re}] = await Promise.all([
+      SB.from("profiles").select("id,display_name").in("id", aut),
+      SB.from("post_reactions").select("post_id,user_id").in("post_id", ids)]);
+    const name = Object.fromEntries((pr || []).map(x => [x.id, x.display_name || "Membre"]));
+    out.replaceChildren(...(posts.length ? posts.map(p => card(p, name[p.author_id] || "Membre", (re || []).filter(r => r.post_id === p.id))) : [msg("Aucune publication pour l’instant. Soyez le premier !")]));
+  }
+  function card(p, author, reacts) {
+    const mine = reacts.some(r => r.user_id === user.id), cm = h("div");
+    const el = h("div", {class: "post"},
+      h("b", {}, author), h("span", {class: "muted"}, " · " + (CATS[p.category] || "") + " · " + fdate(p.created_at)),
+      h("p", {}, p.body),
+      h("button", {class: "l", on: {click: async () => {
+        if (mine) await SB.from("post_reactions").delete().eq("post_id", p.id).eq("user_id", user.id);
+        else await SB.from("post_reactions").insert({post_id: p.id, user_id: user.id, kind: "lumiere"});
+        load();
+      }}}, (mine ? "💡 Retirer · " : "💡 Lumière · ") + reacts.length),
+      h("button", {class: "l", on: {click: () => comments(p.id, cm)}}, "Commenter"),
+      h("button", {class: "l", on: {click: async () => {
+        const reason = prompt("Pourquoi signalez-vous ce contenu ?");
+        if (!reason || reason.trim().length < 3) return;
+        const {error} = await SB.from("reports").insert({reporter_id: user.id, post_id: p.id, reason: reason.trim()});
+        alert(error ? "Erreur : " + error.message : "Merci, le signalement a été transmis à l’équipe.");
+      }}}, "Signaler"),
+      p.author_id === user.id ? h("button", {class: "l", on: {click: async () => {
+        if (!confirm("Supprimer cette publication ?")) return;
+        await SB.from("posts").update({status: "deleted"}).eq("id", p.id); load();
+      }}}, "Supprimer") : null, cm);
+    return el;
+  }
+  async function comments(postId, box) {
+    const {data} = await SB.from("post_comments").select("*").eq("post_id", postId).eq("status", "visible").order("created_at");
+    const inp = h("input", {placeholder: "Votre commentaire…", maxlength: "1500"});
+    box.replaceChildren(...(data || []).map(c => h("div", {class: "cm"}, c.body)), inp,
+      h("button", {on: {click: async () => {
+        if (!inp.value.trim()) return;
+        const {error} = await SB.from("post_comments").insert({post_id: postId, author_id: user.id, body: inp.value.trim()});
+        if (error) alert("Erreur : " + error.message); else comments(postId, box);
+      }}}, "Envoyer"));
+  }
+  load();
+}
+
+// ===== COMPTE =====
+async function account() {
+  if (user) {
+    const {data} = await SB.from("profiles").select("display_name").eq("id", user.id).maybeSingle();
+    const name = h("input", {value: (data && data.display_name) || "", placeholder: "Votre nom affiché", maxlength: "50"});
+    return show(h("h2", {}, "Mon profil"), h("p", {class: "muted"}, user.email), name,
+      h("button", {on: {click: async () => {
+        const {error} = await SB.from("profiles").upsert({id: user.id, display_name: name.value.trim() || "Membre"});
+        alert(error ? "Erreur : " + error.message : "Profil enregistré.");
+      }}}, "Enregistrer"), " ",
+      h("button", {class: "l", on: {click: () => SB.auth.signOut()}}, "Se déconnecter"));
+  }
+  const email = h("input", {type: "email", placeholder: "Adresse e-mail", autocomplete: "email"});
+  const pass = h("input", {type: "password", placeholder: "Mot de passe (8 caractères minimum)", autocomplete: "current-password"});
+  const name = h("input", {placeholder: "Votre nom (pour l’inscription)", maxlength: "50"});
+  const info = h("div");
+  const say = t => info.replaceChildren(msg(t));
+  show(h("h2", {}, "Connexion"), email, pass, name,
+    h("button", {on: {click: async () => {
+      const {error} = await SB.auth.signInWithPassword({email: email.value.trim(), password: pass.value});
+      if (error) say("Connexion impossible : e-mail ou mot de passe incorrect, ou adresse non confirmée.");
+    }}}, "Se connecter"), " ",
+    h("button", {class: "l", on: {click: async () => {
+      if (pass.value.length < 8) return say("Le mot de passe doit contenir au moins 8 caractères.");
+      const {error} = await SB.auth.signUp({email: email.value.trim(), password: pass.value, options: {data: {display_name: name.value.trim()}, emailRedirectTo: location.origin}});
+      say(error ? "Inscription impossible : " + error.message : "Compte créé. Ouvrez l’e-mail de confirmation que nous venons de vous envoyer (vérifiez aussi les courriers indésirables).");
+    }}}, "Créer un compte"),
+    h("button", {class: "l", on: {click: async () => {
+      if (!email.value.trim()) return say("Écrivez d’abord votre adresse e-mail.");
+      const {error} = await SB.auth.resetPasswordForEmail(email.value.trim(), {redirectTo: location.origin});
+      say(error ? "Erreur : " + error.message : "Un e-mail de réinitialisation vient d’être envoyé.");
+    }}}, "Mot de passe oublié"), info);
+}
+
+// ===== ADMINISTRATION (visible seulement pour les rôles admin / modérateur ; protégé aussi par les règles RLS) =====
+let role = null;
+async function checkRole() {
+  role = null;
+  if (user) { const {data} = await SB.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(); role = data && data.role; }
+  document.querySelector("[data-v=admin]").hidden = !(role === "admin" || role === "moderator");
+}
+async function admin() {
+  if (role !== "admin" && role !== "moderator") return show(h("h2", {}, "Administration"), msg("Accès réservé à l’équipe."));
+  const cnt = async t => (await SB.from(t).select("*", {count: "exact", head: true})).count || 0;
+  const out = h("div");
+  show(h("h2", {}, "Administration"), out);
+  const [m, p, r] = await Promise.all([cnt("profiles"), cnt("posts"), SB.from("reports").select("*").eq("status", "open").order("created_at")]);
+  const reps = r.data || [];
+  const ids = reps.map(x => x.post_id).filter(Boolean);
+  const {data: ps} = ids.length ? await SB.from("posts").select("*").in("id", ids) : {data: []};
+  const byId = Object.fromEntries((ps || []).map(x => [x.id, x]));
+  out.replaceChildren(msg(`Membres : ${m} · Publications : ${p} · Signalements ouverts : ${reps.length}`),
+    ...reps.map(rep => {
+      const post = byId[rep.post_id];
+      return h("div", {class: "post"}, h("b", {}, "Motif : " + rep.reason), h("p", {}, post ? post.body : "(commentaire ou contenu introuvable)"),
+        post ? h("button", {on: {click: async () => { await SB.from("posts").update({status: "hidden"}).eq("id", post.id); await SB.from("reports").update({status: "reviewed"}).eq("id", rep.id); admin(); }}}, "Masquer") : null, " ",
+        h("button", {class: "l", on: {click: async () => { await SB.from("reports").update({status: "reviewed"}).eq("id", rep.id); admin(); }}}, "Ignorer"), " ",
+        post && role === "admin" ? h("button", {class: "l", on: {click: async () => {
+          if (!confirm("Suspendre l’auteur pendant 7 jours ?")) return;
+          const until = new Date(Date.now() + 7 * 864e5).toISOString();
+          const {data: ex} = await SB.from("user_roles").select("user_id").eq("user_id", post.author_id).maybeSingle();
+          const {error} = ex ? await SB.from("user_roles").update({suspended_until: until}).eq("user_id", post.author_id)
+                             : await SB.from("user_roles").insert({user_id: post.author_id, role: "member", suspended_until: until});
+          alert(error ? "Erreur : " + error.message : "Auteur suspendu jusqu’au " + fdate(until));
+        }}}, "Suspendre l’auteur") : null);
+    }), reps.length ? null : msg("Aucun signalement à traiter."));
+}
+
+// ===== NAVIGATION =====
+const views = {home, articles, community, account, admin};
+function route() {
+  const v = (location.hash.slice(1) in views) ? location.hash.slice(1) : "home";
+  document.querySelectorAll("nav a").forEach(a => a.classList.toggle("on", a.dataset.v === v));
+  views[v]();
+}
+window.addEventListener("hashchange", route);
+SB.auth.onAuthStateChange((_e, s) => { user = s ? s.user : null; setTimeout(async () => { await checkRole(); route(); }, 0); });
+SB.auth.getSession().then(async ({data}) => { user = data.session ? data.session.user : null; await checkRole(); route(); });
+</script>
+</body>
+</html>
